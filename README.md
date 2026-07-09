@@ -1,6 +1,17 @@
 # WikiScroll
 
-A TikTok-style Wikipedia reader that lets you discover articles through vertical scrolling. Built with React, TypeScript, and Vite.
+**Status:** Public experiment / weekend prototype
+
+WikiScroll is a TikTok-style Wikipedia reader that explores a simple idea: what if discovering Wikipedia articles felt more like scrolling a feed than searching an encyclopedia?
+
+Built with React, TypeScript, and Vite.
+
+## What it demonstrates
+
+- Mobile-first feed-style interface design
+- Wikipedia/API-based content discovery
+- Vertical scroll and snap-point interaction patterns
+- React + TypeScript prototype development
 
 ## ✨ Features
 
