@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import { beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { setupServer } from 'msw/node';
 import { HttpResponse, http } from 'msw';
-import { QueryClient } from 'react-query';
+import { QueryClient } from '@tanstack/react-query';
 
 // Mock IntersectionObserver
 class MockIntersectionObserver {

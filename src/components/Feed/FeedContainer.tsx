@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from 'react-query';
+import { useInfiniteQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useRef, TouchEvent, useState, useCallback, useMemo } from 'react';
 import ArticleCard from './ArticleCard';
 import ArticleCardSkeleton from './ArticleCardSkeleton';
@@ -50,9 +50,10 @@ const FeedContainer = () => {
     isError,
     error,
     refetch
-  } = useInfiniteQuery(
-    ['articles', selectedCategory, userInterests],
-    async ({ pageParam = { page: 1 } }: { pageParam?: PageParam }) => {
+  } = useInfiniteQuery({
+    queryKey: ['articles', selectedCategory, userInterests],
+    initialPageParam: { page: 1 } as PageParam,
+    queryFn: async ({ pageParam }: { pageParam: PageParam }) => {
       if (selectedCategory) {
         const result = await fetchArticlesByCategory(selectedCategory, pageParam.token);
         return {
@@ -84,22 +85,23 @@ const FeedContainer = () => {
         nextCursor: articles.length > 0 ? { page: pageParam.page + 1 } : undefined
       };
     },
-    {
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      refetchOnWindowFocus: false,
-      refetchOnMount: false,
-      cacheTime: 5 * 60 * 1000, // Cache for 5 minutes
-      staleTime: 60 * 1000, // Consider data stale after 1 minute
-      retry: 0,
-      onError: () => {
-        setRetryAttempts(prev => prev + 1);
-      },
-      // Add suspense mode to prevent loading states
-      suspense: false,
-      // Add keepPreviousData to prevent flash of loading state
-      keepPreviousData: true,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    gcTime: 5 * 60 * 1000, // Cache for 5 minutes
+    staleTime: 60 * 1000, // Consider data stale after 1 minute
+    retry: 0,
+    // Keep showing previous data to prevent a flash of loading state
+    placeholderData: keepPreviousData,
+  });
+
+  // react-query v3's onError callback was removed in v5; track failures via
+  // the query's own error state instead.
+  useEffect(() => {
+    if (error) {
+      setRetryAttempts(prev => prev + 1);
     }
-  );
+  }, [error]);
 
   // Memoize articles array to prevent unnecessary re-renders and ensure uniqueness
   const articles = useMemo(() => {
@@ -162,8 +164,8 @@ const FeedContainer = () => {
 
   const handleCategorySelect = useCallback(async (category: string | null) => {
     if (category === selectedCategory) return;
-    await queryClient.cancelQueries(['articles']);
-    queryClient.removeQueries(['articles']);
+    await queryClient.cancelQueries({ queryKey: ['articles'] });
+    queryClient.removeQueries({ queryKey: ['articles'] });
     setSelectedCategory(category);
     setSearchResults([]);
     setShowInterests(false);

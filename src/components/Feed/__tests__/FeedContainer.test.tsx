@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, MockedFunction } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { act } from 'react';
-import { QueryClient, QueryClientProvider } from 'react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../Common/ToastContext';
 import FeedContainer from '../FeedContainer';
 import { fetchRandomArticles } from '../../../services/api';
@@ -41,9 +41,8 @@ const createWrapper = () => {
     defaultOptions: {
       queries: {
         retry: false,
-        cacheTime: 0,
+        gcTime: 0,
         staleTime: 0,
-        suspense: false,
         refetchOnWindowFocus: false,
         refetchOnMount: false,
         refetchOnReconnect: false
