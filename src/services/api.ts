@@ -28,6 +28,10 @@ async function fetchWithRetry(url: string, retries = MAX_RETRIES): Promise<Respo
   }
 }
 
+function formatExcerpt(extract?: string): string {
+  return extract ? extract.substring(0, 200) + '...' : '';
+}
+
 export interface WikiArticle {
   id: number;
   title: string;
@@ -61,12 +65,25 @@ interface WikiApiResponse {
   };
 }
 
-export const fetchRandomArticles = async (limit: number = 5): Promise<WikiArticle[]> => {
-  const cacheKey = `random-articles-${limit}`;
+export interface FetchRandomArticlesOptions {
+  // Distinguishes cache entries per page/call so successive pages of an
+  // infinite feed don't collide on the same cached batch.
+  pageKey?: number | string;
+  // Skips reading (but still refreshes) the cache - used for explicit
+  // user-initiated refreshes that must return newly fetched articles.
+  bypassCache?: boolean;
+}
+
+export const fetchRandomArticles = async (
+  limit: number = 5,
+  options: FetchRandomArticlesOptions = {}
+): Promise<WikiArticle[]> => {
+  const { pageKey = 'default', bypassCache = false } = options;
+  const cacheKey = `random-articles-${limit}-${pageKey}`;
   const cachedData = sessionStorage.getItem(cacheKey);
   const cacheExpiry = sessionStorage.getItem(`${cacheKey}-expiry`);
-  
-  if (cachedData && cacheExpiry && Date.now() < parseInt(cacheExpiry)) {
+
+  if (!bypassCache && cachedData && cacheExpiry && Date.now() < parseInt(cacheExpiry)) {
     return JSON.parse(cachedData);
   }
 
@@ -94,7 +111,7 @@ export const fetchRandomArticles = async (limit: number = 5): Promise<WikiArticl
   const articles = Object.values(data.query.pages).map((page) => ({
     id: page.pageid,
     title: page.title,
-    excerpt: page.extract?.substring(0, 200) + '...',
+    excerpt: formatExcerpt(page.extract),
     thumbnail: page.thumbnail?.source
   }));
 
@@ -196,7 +213,7 @@ export const fetchArticlesByCategory = async (category: string, continuationToke
     .map((page) => ({
       id: page.pageid,
       title: page.title,
-      excerpt: page.extract?.substring(0, 200) + '...',
+      excerpt: formatExcerpt(page.extract),
       thumbnail: page.thumbnail?.source
     }));
 
@@ -255,7 +272,7 @@ export const searchArticles = async (query: string): Promise<WikiArticle[]> => {
   return Object.values(contentData.query.pages).map((page) => ({
     id: page.pageid,
     title: page.title,
-    excerpt: page.extract?.substring(0, 200) + '...',
+    excerpt: formatExcerpt(page.extract),
     thumbnail: page.thumbnail?.source
   }));
 };
