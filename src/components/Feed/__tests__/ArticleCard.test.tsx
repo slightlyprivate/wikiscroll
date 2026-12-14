@@ -50,13 +50,13 @@ describe('ArticleCard', () => {
 
   it('shows correct article position', () => {
     render(<ArticleCard article={mockArticle} index={0} totalArticles={2} />, { wrapper: createWrapper() });
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Article 1 of 2');
   });
 
   it('maintains accessibility features', () => {
     const { container } = render(<ArticleCard article={mockArticle} index={0} totalArticles={2} />, { wrapper: createWrapper() });
     const article = container.querySelector('article');
     expect(article).toHaveAttribute('role', 'article');
-    expect(article).toHaveAttribute('aria-labelledby');
+    expect(article).toHaveAttribute('aria-label', 'Article 1 of 2: Test Article');
   });
 });

@@ -100,9 +100,11 @@ describe('FeedContainer', () => {
       ...mockArticles
     ];
 
-    (fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>)
-      .mockResolvedValueOnce(initialArticles)
-      .mockResolvedValueOnce(refreshedArticles);
+    const mockFetchRandomArticles = fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>;
+    // Fallback below the queued responses ensures any extra calls (e.g. the
+    // preload-next-page effect) return a valid array instead of undefined.
+    mockFetchRandomArticles.mockResolvedValue(refreshedArticles);
+    mockFetchRandomArticles.mockResolvedValueOnce(initialArticles);
 
     render(<FeedContainer />, { wrapper: createWrapper() });
 
@@ -114,6 +116,8 @@ describe('FeedContainer', () => {
     const feed = screen.getByRole('feed');
     Object.defineProperty(feed, 'scrollTop', { configurable: true, value: 0 });
 
+    const callsBeforeRefresh = mockFetchRandomArticles.mock.calls.length;
+
     // Simulate pull-to-refresh
     await act(async () => {
       fireEvent.touchStart(feed, { touches: [{ clientY: 0 }] });
@@ -124,39 +128,41 @@ describe('FeedContainer', () => {
     // Verify refresh state and new content
     await waitFor(() => {
       expect(screen.getByText('New Article')).toBeInTheDocument();
-      expect(fetchRandomArticles).toHaveBeenCalledTimes(2);
+      expect(mockFetchRandomArticles.mock.calls.length).toBeGreaterThan(callsBeforeRefresh);
     });
   });
 
-  // it('handles scroll-based pagination', async () => {
-  //   (fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>)
-  //     .mockResolvedValueOnce(mockArticles)
-  //     .mockResolvedValueOnce([
-  //       { id: 3, title: 'Article 3', excerpt: 'Excerpt 3...', thumbnail: 'image3.jpg' }
-  //     ]);
-    
-  //   render(<FeedContainer />, { wrapper: createWrapper() });
+  it('handles scroll-based pagination', async () => {
+    const mockFetchRandomArticles = fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>;
+    const page2Articles = [
+      { id: 3, title: 'Article 3', excerpt: 'Excerpt 3...', thumbnail: 'image3.jpg' }
+    ];
+    // Fallback keeps any additional pagination calls bounded and valid.
+    mockFetchRandomArticles.mockResolvedValue(page2Articles);
+    mockFetchRandomArticles.mockResolvedValueOnce(mockArticles);
 
-  //   // Wait for initial load
-  //   await waitFor(() => {
-  //     expect(screen.getByText('Article 1 Updated')).toBeInTheDocument();
-  //   });
+    render(<FeedContainer />, { wrapper: createWrapper() });
 
-  //   const feed = screen.getByRole('feed');
-    
-  //   // Trigger scroll near bottom
-  //   await act(async () => {
-  //     Object.defineProperty(feed, 'scrollHeight', { configurable: true, value: 3000 });
-  //     Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 768 });
-  //     Object.defineProperty(feed, 'scrollTop', { configurable: true, value: 2000 });
-  //     fireEvent.scroll(feed);
-  //   });
+    // Wait for initial load
+    await waitFor(() => {
+      expect(screen.getByText('Article 1 Updated')).toBeInTheDocument();
+    });
 
-  //   // Wait for second load
-  //   await waitFor(() => {
-  //     expect(fetchRandomArticles).toHaveBeenCalledTimes(2);
-  //   });
-  // });
+    const feed = screen.getByRole('feed');
+
+    // Trigger scroll near bottom
+    await act(async () => {
+      Object.defineProperty(feed, 'scrollHeight', { configurable: true, value: 3000 });
+      Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 768 });
+      Object.defineProperty(feed, 'scrollTop', { configurable: true, value: 2000 });
+      fireEvent.scroll(feed);
+    });
+
+    // Wait for the next page to be fetched and rendered
+    await waitFor(() => {
+      expect(screen.getByText('Article 3')).toBeInTheDocument();
+    });
+  });
 
   it('maintains accessibility during loading and interaction', async () => {
     (fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>).mockResolvedValueOnce(mockArticles);
