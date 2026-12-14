@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from 'react-query';
+import { useQuery } from '@tanstack/react-query';
 import { fetchCategories, WikiCategory } from '../../services/api';
 
 interface CategorySelectorProps {
@@ -10,14 +10,12 @@ interface CategorySelectorProps {
 const CategorySelector: React.FC<CategorySelectorProps> = ({ onCategorySelect, activeCategory }) => {
   const [searchTerm, setSearchTerm] = useState('');
   
-  const { data: categories, isLoading } = useQuery(
-    ['categories', searchTerm],
-    () => fetchCategories(searchTerm),
-    {
-      enabled: searchTerm.length > 2,
-      staleTime: 300000, // 5 minutes
-    }
-  );
+  const { data: categories, isLoading } = useQuery({
+    queryKey: ['categories', searchTerm],
+    queryFn: () => fetchCategories(searchTerm),
+    enabled: searchTerm.length > 2,
+    staleTime: 300000, // 5 minutes
+  });
 
   const handleCategorySelect = (category: string) => {
     const newCategory = activeCategory === category ? null : category;

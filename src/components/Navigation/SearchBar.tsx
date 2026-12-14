@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useQuery } from 'react-query';
+import { useQuery } from '@tanstack/react-query';
 import { searchArticles, WikiArticle } from '../../services/api';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
@@ -14,14 +14,19 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearchResults, onClose }) => {
   const debouncedSearchTerm = useDebouncedValue(searchTerm, 300);
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  const { data: articles = [], isLoading } = useQuery(
-    ['search', debouncedSearchTerm],
-    () => searchArticles(debouncedSearchTerm),
-    {
-      enabled: debouncedSearchTerm.length > 2,
-      onSuccess: (data) => onSearchResults(data),
+  const { data: articles = [], isLoading, dataUpdatedAt } = useQuery({
+    queryKey: ['search', debouncedSearchTerm],
+    queryFn: () => searchArticles(debouncedSearchTerm),
+    enabled: debouncedSearchTerm.length > 2,
+  });
+
+  // react-query v3's onSuccess callback was removed in v5; replicate it by
+  // reacting to each successful fetch completion instead.
+  useEffect(() => {
+    if (dataUpdatedAt) {
+      onSearchResults(articles);
     }
-  );
+  }, [dataUpdatedAt, articles, onSearchResults]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!articles?.length) return;

@@ -6,6 +6,5 @@ interface ToastContextType {
   showToast: (message: string, type: ToastType) => void;
 }
 
-export const ToastContext = createContext<ToastContextType>({
-  showToast: () => {},
-});
+export const ToastContext =
+  createContext<ToastContextType | undefined>(undefined);

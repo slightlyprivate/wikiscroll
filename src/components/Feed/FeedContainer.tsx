@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from 'react-query';
+import { useInfiniteQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useRef, TouchEvent, useState, useCallback, useMemo } from 'react';
 import ArticleCard from './ArticleCard';
 import ArticleCardSkeleton from './ArticleCardSkeleton';
@@ -8,6 +8,13 @@ import CustomErrorPage from '../Common/CustomErrorPage';
 import StorageService from '../../services/storage';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
 import { fetchRandomArticles, fetchArticlesByCategory, WikiArticle } from '../../services/api';
+
+const ARTICLES_PER_PAGE = 5;
+
+interface PageParam {
+  page: number;
+  token?: string;
+}
 
 const FeedContainer = () => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -19,9 +26,19 @@ const FeedContainer = () => {
   const [retryAttempts, setRetryAttempts] = useState(0);
   const queryClient = useQueryClient();
   const storage = StorageService.getInstance();
+  const pendingManualRefresh = useRef(false);
   let touchStart = 0;
 
   const userInterests = storage.getInterests().map(i => i.name);
+  const interestsKey = userInterests.join('|');
+
+  // Pick the interest category once per query lifecycle so continuation
+  // tokens from Wikipedia's API are never reused across different categories.
+  const activeInterest = useMemo(() => {
+    if (selectedCategory || !interestsKey) return null;
+    const list = interestsKey.split('|');
+    return list[Math.floor(Math.random() * list.length)];
+  }, [selectedCategory, interestsKey]);
 
   // Virtual scroll implementation
   const {
@@ -33,54 +50,67 @@ const FeedContainer = () => {
     isError,
     error,
     refetch
-  } = useInfiniteQuery(
-    ['articles', selectedCategory, userInterests],
-    async ({ pageParam = 1 }) => {
+  } = useInfiniteQuery({
+    // activeInterest is included so that a different pick (e.g. after a
+    // remount re-randomizes it) starts a fresh query instead of resuming a
+    // cached page whose continuation token belongs to a different category.
+    queryKey: ['articles', selectedCategory, userInterests, activeInterest],
+    initialPageParam: { page: 1 } as PageParam,
+    queryFn: async ({ pageParam }: { pageParam: PageParam }) => {
       if (selectedCategory) {
-        const result = await fetchArticlesByCategory(selectedCategory, pageParam);
+        const result = await fetchArticlesByCategory(selectedCategory, pageParam.token);
         return {
           articles: result.articles,
           nextCursor: result.continuation
+            ? { page: pageParam.page + 1, token: result.continuation }
+            : undefined
         };
       }
-      
-      if (userInterests.length > 0 && !selectedCategory) {
-        const randomInterest = userInterests[Math.floor(Math.random() * userInterests.length)];
+
+      if (activeInterest) {
         try {
-          const result = await fetchArticlesByCategory(randomInterest, pageParam);
+          const result = await fetchArticlesByCategory(activeInterest, pageParam.token);
           if (result.articles.length > 0) {
             return {
               articles: result.articles,
-              nextCursor: result.continuation || pageParam + 1
+              nextCursor: result.continuation
+                ? { page: pageParam.page + 1, token: result.continuation }
+                : undefined
             };
           }
         } catch (error) {
           console.error('Failed to fetch from interest:', error);
         }
       }
-      
-      const articles = await fetchRandomArticles(pageParam);
+
+      const bypassCache = pendingManualRefresh.current;
+      const articles = await fetchRandomArticles(ARTICLES_PER_PAGE, { pageKey: pageParam.page, bypassCache });
       return {
         articles,
-        nextCursor: articles.length > 0 ? pageParam + 1 : undefined
+        nextCursor: articles.length > 0 ? { page: pageParam.page + 1 } : undefined
       };
     },
-    {
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      refetchOnWindowFocus: false,
-      refetchOnMount: false,
-      cacheTime: 5 * 60 * 1000, // Cache for 5 minutes
-      staleTime: 60 * 1000, // Consider data stale after 1 minute
-      retry: 0,
-      onError: () => {
-        setRetryAttempts(prev => prev + 1);
-      },
-      // Add suspense mode to prevent loading states
-      suspense: false,
-      // Add keepPreviousData to prevent flash of loading state
-      keepPreviousData: true,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    gcTime: 5 * 60 * 1000, // Cache for 5 minutes
+    staleTime: 60 * 1000, // Consider data stale after 1 minute
+    retry: 0,
+    // Keep showing previous data to prevent a flash of loading state
+    placeholderData: keepPreviousData,
+  });
+
+  // react-query v3's onError callback was removed in v5; track failures via
+  // the query's own error state instead. Guarded against the same error
+  // instance so React 18 StrictMode's dev-only double-invoke doesn't
+  // double-count a single failure.
+  const lastHandledErrorRef = useRef<unknown>(undefined);
+  useEffect(() => {
+    if (error && error !== lastHandledErrorRef.current) {
+      lastHandledErrorRef.current = error;
+      setRetryAttempts(prev => prev + 1);
     }
-  );
+  }, [error]);
 
   // Memoize articles array to prevent unnecessary re-renders and ensure uniqueness
   const articles = useMemo(() => {
@@ -122,8 +152,10 @@ const FeedContainer = () => {
         //e.preventDefault();
         console.log('Refreshing...');
         setIsRefreshing(true);
+        pendingManualRefresh.current = true;
         refetch().finally(() => {
           console.log('Refresh complete');
+          pendingManualRefresh.current = false;
           setIsRefreshing(false);
           setPullStartY(0);
         });
@@ -141,8 +173,8 @@ const FeedContainer = () => {
 
   const handleCategorySelect = useCallback(async (category: string | null) => {
     if (category === selectedCategory) return;
-    await queryClient.cancelQueries(['articles']);
-    queryClient.removeQueries(['articles']);
+    await queryClient.cancelQueries({ queryKey: ['articles'] });
+    queryClient.removeQueries({ queryKey: ['articles'] });
     setSelectedCategory(category);
     setSearchResults([]);
     setShowInterests(false);

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { QueryClient, QueryClientProvider } from 'react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import FeedContainer from './components/Feed/FeedContainer'
 import SavedArticles from './components/SavedArticles/SavedArticles'
 import History from './components/History/History'
@@ -13,7 +13,7 @@ const queryClient = new QueryClient({
       retry: 3,
       retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
       staleTime: 60 * 1000, // Data is fresh for 1 minute
-      cacheTime: 5 * 60 * 1000, // Keep unused data in cache for 5 minutes
+      gcTime: 5 * 60 * 1000, // Keep unused data in cache for 5 minutes
       refetchOnWindowFocus: false,
       refetchOnMount: false,
       refetchOnReconnect: false,
