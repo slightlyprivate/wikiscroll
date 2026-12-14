@@ -51,7 +51,10 @@ const FeedContainer = () => {
     error,
     refetch
   } = useInfiniteQuery({
-    queryKey: ['articles', selectedCategory, userInterests],
+    // activeInterest is included so that a different pick (e.g. after a
+    // remount re-randomizes it) starts a fresh query instead of resuming a
+    // cached page whose continuation token belongs to a different category.
+    queryKey: ['articles', selectedCategory, userInterests, activeInterest],
     initialPageParam: { page: 1 } as PageParam,
     queryFn: async ({ pageParam }: { pageParam: PageParam }) => {
       if (selectedCategory) {

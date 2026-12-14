@@ -204,6 +204,77 @@ describe('FeedContainer', () => {
     expect(mockFetchArticlesByCategory).toHaveBeenCalledTimes(1);
   });
 
+  it('does not resume a stale continuation token for a different interest after a remount', async () => {
+    localStorage.setItem('userPreferences', JSON.stringify({
+      interests: [
+        { name: 'Science', addedAt: Date.now() },
+        { name: 'History', addedAt: Date.now() },
+      ]
+    }));
+
+    const mockFetchArticlesByCategory = fetchArticlesByCategory as MockedFunction<typeof fetchArticlesByCategory>;
+    const randomSpy = vi.spyOn(Math, 'random');
+
+    // A single QueryClient shared across mount/unmount/remount, so cached
+    // pages genuinely survive the remount the way they do inside <App>
+    // switching sections - unlike createWrapper(), which mints a fresh
+    // client per render and would mask this.
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          refetchOnWindowFocus: false,
+          refetchOnMount: false,
+          refetchOnReconnect: false,
+        },
+      },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
+    );
+
+    randomSpy.mockReturnValueOnce(0.1); // picks index 0: 'Science'
+    mockFetchArticlesByCategory.mockResolvedValueOnce({
+      articles: [
+        { id: 30, title: 'Science Article 1', excerpt: 'Excerpt...', thumbnail: 'x.jpg' },
+        { id: 31, title: 'Science Article 2', excerpt: 'Excerpt...', thumbnail: 'y.jpg' },
+        { id: 32, title: 'Science Article 3', excerpt: 'Excerpt...', thumbnail: 'z.jpg' },
+      ],
+      continuation: 'science-continuation-token',
+    });
+
+    const { unmount } = render(<FeedContainer />, { wrapper });
+    await waitFor(() => {
+      expect(screen.getByText('Science Article 3')).toBeInTheDocument();
+    });
+    unmount();
+
+    randomSpy.mockReturnValueOnce(0.9); // picks index 1: 'History'
+    mockFetchArticlesByCategory.mockResolvedValueOnce({
+      articles: [
+        { id: 40, title: 'History Article 1', excerpt: 'Excerpt...', thumbnail: 'h.jpg' },
+      ],
+      continuation: undefined,
+    });
+
+    render(<FeedContainer />, { wrapper });
+
+    // Without activeInterest in the query key, the remount would resolve to
+    // the same cached query as before and show the stale Science articles
+    // instead of ever fetching History.
+    await waitFor(() => {
+      expect(screen.getByText('History Article 1')).toBeInTheDocument();
+    });
+
+    // The fresh query for History must start from an empty continuation
+    // token, not Science's.
+    expect(mockFetchArticlesByCategory).toHaveBeenLastCalledWith('History', undefined);
+
+    randomSpy.mockRestore();
+  });
+
   it('maintains accessibility during loading and interaction', async () => {
     (fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>).mockResolvedValueOnce(mockArticles);
     
