@@ -9,6 +9,13 @@ import StorageService from '../../services/storage';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
 import { fetchRandomArticles, fetchArticlesByCategory, WikiArticle } from '../../services/api';
 
+const ARTICLES_PER_PAGE = 5;
+
+interface PageParam {
+  page: number;
+  token?: string;
+}
+
 const FeedContainer = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -19,9 +26,19 @@ const FeedContainer = () => {
   const [retryAttempts, setRetryAttempts] = useState(0);
   const queryClient = useQueryClient();
   const storage = StorageService.getInstance();
+  const pendingManualRefresh = useRef(false);
   let touchStart = 0;
 
   const userInterests = storage.getInterests().map(i => i.name);
+  const interestsKey = userInterests.join('|');
+
+  // Pick the interest category once per query lifecycle so continuation
+  // tokens from Wikipedia's API are never reused across different categories.
+  const activeInterest = useMemo(() => {
+    if (selectedCategory || !interestsKey) return null;
+    const list = interestsKey.split('|');
+    return list[Math.floor(Math.random() * list.length)];
+  }, [selectedCategory, interestsKey]);
 
   // Virtual scroll implementation
   const {
@@ -35,34 +52,36 @@ const FeedContainer = () => {
     refetch
   } = useInfiniteQuery(
     ['articles', selectedCategory, userInterests],
-    async ({ pageParam = 1 }) => {
+    async ({ pageParam = { page: 1 } }: { pageParam?: PageParam }) => {
       if (selectedCategory) {
-        const result = await fetchArticlesByCategory(selectedCategory, pageParam);
+        const result = await fetchArticlesByCategory(selectedCategory, pageParam.token);
         return {
           articles: result.articles,
           nextCursor: result.continuation
+            ? { page: pageParam.page + 1, token: result.continuation }
+            : undefined
         };
       }
-      
-      if (userInterests.length > 0 && !selectedCategory) {
-        const randomInterest = userInterests[Math.floor(Math.random() * userInterests.length)];
+
+      if (activeInterest) {
         try {
-          const result = await fetchArticlesByCategory(randomInterest, pageParam);
+          const result = await fetchArticlesByCategory(activeInterest, pageParam.token);
           if (result.articles.length > 0) {
             return {
               articles: result.articles,
-              nextCursor: result.continuation || pageParam + 1
+              nextCursor: { page: pageParam.page + 1, token: result.continuation }
             };
           }
         } catch (error) {
           console.error('Failed to fetch from interest:', error);
         }
       }
-      
-      const articles = await fetchRandomArticles(pageParam);
+
+      const bypassCache = pendingManualRefresh.current && pageParam.page === 1;
+      const articles = await fetchRandomArticles(ARTICLES_PER_PAGE, { pageKey: pageParam.page, bypassCache });
       return {
         articles,
-        nextCursor: articles.length > 0 ? pageParam + 1 : undefined
+        nextCursor: articles.length > 0 ? { page: pageParam.page + 1 } : undefined
       };
     },
     {
@@ -122,8 +141,10 @@ const FeedContainer = () => {
         //e.preventDefault();
         console.log('Refreshing...');
         setIsRefreshing(true);
+        pendingManualRefresh.current = true;
         refetch().finally(() => {
           console.log('Refresh complete');
+          pendingManualRefresh.current = false;
           setIsRefreshing(false);
           setPullStartY(0);
         });
