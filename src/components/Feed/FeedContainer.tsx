@@ -70,7 +70,9 @@ const FeedContainer = () => {
           if (result.articles.length > 0) {
             return {
               articles: result.articles,
-              nextCursor: { page: pageParam.page + 1, token: result.continuation }
+              nextCursor: result.continuation
+                ? { page: pageParam.page + 1, token: result.continuation }
+                : undefined
             };
           }
         } catch (error) {
@@ -78,7 +80,7 @@ const FeedContainer = () => {
         }
       }
 
-      const bypassCache = pendingManualRefresh.current && pageParam.page === 1;
+      const bypassCache = pendingManualRefresh.current;
       const articles = await fetchRandomArticles(ARTICLES_PER_PAGE, { pageKey: pageParam.page, bypassCache });
       return {
         articles,
@@ -96,9 +98,13 @@ const FeedContainer = () => {
   });
 
   // react-query v3's onError callback was removed in v5; track failures via
-  // the query's own error state instead.
+  // the query's own error state instead. Guarded against the same error
+  // instance so React 18 StrictMode's dev-only double-invoke doesn't
+  // double-count a single failure.
+  const lastHandledErrorRef = useRef<unknown>(undefined);
   useEffect(() => {
-    if (error) {
+    if (error && error !== lastHandledErrorRef.current) {
+      lastHandledErrorRef.current = error;
       setRetryAttempts(prev => prev + 1);
     }
   }, [error]);

@@ -4,7 +4,7 @@ import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../Common/ToastContext';
 import FeedContainer from '../FeedContainer';
-import { fetchRandomArticles } from '../../../services/api';
+import { fetchRandomArticles, fetchArticlesByCategory } from '../../../services/api';
 import type { WikiArticle } from '../../../services/api';
 
 // Mock the API module
@@ -133,34 +133,75 @@ describe('FeedContainer', () => {
 
   it('handles scroll-based pagination', async () => {
     const mockFetchRandomArticles = fetchRandomArticles as MockedFunction<() => Promise<WikiArticle[]>>;
+    // Three unique articles so the preload-next-page effect (which fires
+    // whenever fewer than 2 articles remain past the current scroll
+    // position) does not auto-fire at the initial scrollTop of 0 - only an
+    // actual scroll event should trigger the next page fetch below.
+    const initialArticles = [
+      { id: 10, title: 'Article A', excerpt: 'Excerpt A...', thumbnail: 'a.jpg' },
+      { id: 11, title: 'Article B', excerpt: 'Excerpt B...', thumbnail: 'b.jpg' },
+      { id: 12, title: 'Article C', excerpt: 'Excerpt C...', thumbnail: 'c.jpg' },
+    ];
     const page2Articles = [
-      { id: 3, title: 'Article 3', excerpt: 'Excerpt 3...', thumbnail: 'image3.jpg' }
+      { id: 13, title: 'Article D', excerpt: 'Excerpt D...', thumbnail: 'd.jpg' }
     ];
     // Fallback keeps any additional pagination calls bounded and valid.
     mockFetchRandomArticles.mockResolvedValue(page2Articles);
-    mockFetchRandomArticles.mockResolvedValueOnce(mockArticles);
+    mockFetchRandomArticles.mockResolvedValueOnce(initialArticles);
 
     render(<FeedContainer />, { wrapper: createWrapper() });
 
-    // Wait for initial load
+    // Wait for initial load and confirm no page has preloaded yet.
     await waitFor(() => {
-      expect(screen.getByText('Article 1 Updated')).toBeInTheDocument();
+      expect(screen.getByText('Article C')).toBeInTheDocument();
     });
+    expect(mockFetchRandomArticles).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Article D')).not.toBeInTheDocument();
 
     const feed = screen.getByRole('feed');
 
-    // Trigger scroll near bottom
+    // Scroll past the infinite-scroll threshold (scrollHeight - scrollTop -
+    // clientHeight < 200).
     await act(async () => {
       Object.defineProperty(feed, 'scrollHeight', { configurable: true, value: 3000 });
       Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 768 });
-      Object.defineProperty(feed, 'scrollTop', { configurable: true, value: 2000 });
+      Object.defineProperty(feed, 'scrollTop', { configurable: true, value: 2200 });
       fireEvent.scroll(feed);
     });
 
     // Wait for the next page to be fetched and rendered
     await waitFor(() => {
-      expect(screen.getByText('Article 3')).toBeInTheDocument();
+      expect(screen.getByText('Article D')).toBeInTheDocument();
     });
+  });
+
+  it('stops interest-based pagination once a category has no continuation token', async () => {
+    localStorage.setItem('userPreferences', JSON.stringify({
+      interests: [{ name: 'Science', addedAt: Date.now() }]
+    }));
+
+    const mockFetchArticlesByCategory = fetchArticlesByCategory as MockedFunction<typeof fetchArticlesByCategory>;
+    // A category with no more members returns no continuation token at all -
+    // pagination for that category must stop rather than loop.
+    mockFetchArticlesByCategory.mockResolvedValue({
+      articles: [
+        { id: 20, title: 'Science Article 1', excerpt: 'Excerpt...', thumbnail: 'x.jpg' },
+        { id: 21, title: 'Science Article 2', excerpt: 'Excerpt...', thumbnail: 'y.jpg' },
+      ],
+      continuation: undefined,
+    });
+
+    render(<FeedContainer />, { wrapper: createWrapper() });
+
+    await waitFor(() => {
+      expect(screen.getByText('Science Article 2')).toBeInTheDocument();
+    });
+
+    // Give the preload-next-page effect a chance to misfire before asserting
+    // the fetch count stayed bounded.
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(mockFetchArticlesByCategory).toHaveBeenCalledTimes(1);
   });
 
   it('maintains accessibility during loading and interaction', async () => {
