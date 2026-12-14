@@ -85,7 +85,7 @@ Built with React, TypeScript, and Vite.
 - [TypeScript](https://www.typescriptlang.org/) - Type Safety
 - [Vite](https://vitejs.dev/) - Build Tool
 - [TailwindCSS](https://tailwindcss.com/) - Styling
-- [React Query](https://tanstack.com/query/latest) - Data Fetching
+- [TanStack Query](https://tanstack.com/query/latest) - Data Fetching
 - [Vitest](https://vitest.dev/) - Testing
 
 ### Project Structure
@@ -117,6 +117,17 @@ Coming soon:
 - Install prompt
 - Background sync
 - Push notifications
+
+## 🔒 Security & Maintenance
+
+- `npm audit` and `npm audit --omit=dev` both report **0 vulnerabilities** as of this writing.
+- Data fetching runs on TanStack Query v5 (migrated from the unmaintained `react-query` v3,
+  whose `broadcast-channel` dependency pulled in a vulnerable `glob` via `rimraf`).
+- Linting runs on ESLint 9 with a flat `eslint.config.js` (migrated from ESLint 8/`.eslintrc.cjs`,
+  whose `file-entry-cache` dependency chain had the same vulnerable `glob`/`rimraf` issue).
+- `esbuild` and `msw` run `postinstall` scripts (fetching a native binary and generating MSW's
+  service worker file, respectively). These are standard, expected scripts for those tools and
+  run under npm's default install behavior; no blanket install-script allowlisting was added.
 
 ## 🤝 Contributing
 

@@ -12,7 +12,7 @@ WikiScroll is a TikTok-style Wikipedia reader built with React, TypeScript, and 
 - Implement error boundaries where appropriate
 
 ### 2. State Management
-- Use React Query for server state
+- Use TanStack Query for server state
 - Prefer local state when possible
 - Follow immutability patterns
 - Document complex state interactions
@@ -256,4 +256,4 @@ describe('ArticleCard', () => {
 - [React Documentation](https://react.dev)
 - [TypeScript Handbook](https://www.typescriptlang.org/docs/)
 - [Tailwind CSS](https://tailwindcss.com/docs)
-- [React Query](https://tanstack.com/query/latest)
+- [TanStack Query](https://tanstack.com/query/latest)

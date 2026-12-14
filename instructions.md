@@ -23,7 +23,7 @@ WikiScroll is a modern, engaging way to discover Wikipedia content through a Tik
 ## Technical Stack
 - Vite + React
 - TailwindCSS for styling
-- React Query for data fetching
+- TanStack Query for data fetching
 - LocalStorage/IndexedDB for client-side storage
 - GitHub Pages for hosting
 
