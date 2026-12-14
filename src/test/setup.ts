@@ -110,7 +110,7 @@ export const handlers = [
   }),
 ];
 
-const server = setupServer(...handlers);
+export const server = setupServer(...handlers);
 
 // Start MSW server before tests
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
